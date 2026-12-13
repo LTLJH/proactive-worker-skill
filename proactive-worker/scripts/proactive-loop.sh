@@ -50,7 +50,54 @@ if [ -n "${WAIT_PID:-}" ]; then
   while kill -0 "$WAIT_PID" 2>/dev/null && [ ! -f "$RUN/STOP" ]; do sleep 30; done
 fi
 
-log "loop start repo=$REPO model=$MODEL effort=$EFFORT permission=$PERMISSION"
+# --- review stage: every new auto/* branch tip gets two SEPARATE sessions ---
+#   1) verification: fresh Codex session (VERIFY=0 disables)
+#   2) security review: fresh Claude Code session running /security-review (SECURITY=0 disables)
+# Results: .codex-run/reviews/<branch>@<sha>.{verify,security}.md ; done list: reviews/done.txt
+VERIFY=${VERIFY:-1}
+SECURITY=${SECURITY:-1}
+CLAUDE_BIN=${CLAUDE_BIN:-claude}
+VERIFY_PROMPT_FILE=${VERIFY_PROMPT_FILE:-$HERE/../templates/verify-prompt.md}
+REV=$RUN/reviews
+mkdir -p "$REV"; touch "$REV/done.txt"
+
+review_stage() {
+  local ref branch sha key safe wt tmp
+  for ref in $(git -C "$REPO" for-each-ref --format='%(refname:short)' 'refs/heads/auto/'); do
+    [ -f "$RUN/STOP" ] && return
+    branch=$ref
+    sha=$(git -C "$REPO" rev-parse --short "$branch")
+    key="$branch@$sha"
+    grep -qxF "$key" "$REV/done.txt" && continue
+    [ "$(git -C "$REPO" rev-list --count "main..$branch")" -gt 0 ] || continue
+    safe=$(echo "$key" | tr '/@' '__')
+    tmp=0
+    wt=$(git -C "$REPO" worktree list --porcelain | awk -v b="refs/heads/$branch" '/^worktree /{w=$2} $0=="branch " b {print w}')
+    if [ -z "$wt" ]; then
+      wt="$REPO/.worktrees/_review-$safe"; tmp=1
+      git -C "$REPO" worktree add --detach "$wt" "$branch" >/dev/null 2>&1 || { log "review: cannot create worktree for $key"; continue; }
+    fi
+    log "review $key start (wt=$wt)"
+    if [ "$VERIFY" = 1 ]; then
+      "$CODEX_BIN" exec -C "$wt" -m "$MODEL" -c model_reasoning_effort=high "${PERM_ARGS[@]}" \
+        -c sandbox_workspace_write.network_access=true --ephemeral \
+        -o "$REV/$safe.verify.md" \
+        "$(sed -e "s|{{BRANCH}}|$branch|g" -e "s|{{SHA}}|$sha|g" "$VERIFY_PROMPT_FILE")" \
+        < /dev/null > "$REV/$safe.verify.log" 2>&1
+      log "review $key verify rc=$?"
+    fi
+    if [ "$SECURITY" = 1 ]; then
+      (cd "$wt" && "$CLAUDE_BIN" -p "/security-review" \
+        --allowedTools "Read,Glob,Grep,Bash(git diff:*),Bash(git log:*),Bash(git status:*),Bash(git show:*),Bash(git merge-base:*)" \
+        < /dev/null > "$REV/$safe.security.md" 2> "$REV/$safe.security.log")
+      log "review $key security rc=$?"
+    fi
+    [ "$tmp" = 1 ] && git -C "$REPO" worktree remove --force "$wt" >/dev/null 2>&1
+    echo "$key" >> "$REV/done.txt"
+  done
+}
+
+log "loop start repo=$REPO model=$MODEL effort=$EFFORT permission=$PERMISSION verify=$VERIFY security=$SECURITY"
 backoff=$BACKOFF_START
 n=$(cat "$RUN/cycle.count" 2>/dev/null || echo 0)
 
@@ -70,6 +117,7 @@ while [ ! -f "$RUN/STOP" ]; do
   rc=$?
   dur=$(( $(date +%s) - start ))
   log "cycle $n end rc=$rc dur=${dur}s"
+  review_stage
   if [ "$rc" -ne 0 ] || [ "$dur" -lt "$MIN_OK_SECONDS" ]; then
     log "cycle $n treated as failure; backoff ${backoff}s"
     nap "$backoff"

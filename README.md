@@ -17,6 +17,11 @@ Then tell Claude Code: "switch the Codex worker in this repo to proactive mode" 
 | `sandbox` (default) | `-s workspace-write` | Safest. Approval requests are rejected; on macOS `.git` writes and real browsers may fail. |
 | `auto` | `--approve-for-me` | Approval requests go to Codex's automatic reviewer. Commits and browser tests usually work. Unattended auto-approval. |
 
+## Independent review / 독립 검증
+Every new `auto/*` branch tip is reviewed by two **separate** sessions after each cycle: a fresh Codex verifier (`templates/verify-prompt.md`, runs the suite itself, never edits, outputs `VERDICT: PASS|FAIL`) and a fresh headless Claude Code `/security-review`. Results go to `<repo>/.codex-run/reviews/`. A branch is merge-ready only with verifier PASS and no unresolved high/medium security finding. Disable with `VERIFY=0` / `SECURITY=0`.
+
+새 `auto/*` 브랜치 커밋마다 **별도 세션** 두 개가 검증합니다: 새 Codex 검증 세션과 새 Claude Code `/security-review` 세션. 둘 다 통과해야 머지 대기로 올립니다.
+
 ## Run directly / 직접 실행
 ```bash
 PERMISSION=sandbox nohup caffeinate -i ~/.claude/skills/proactive-worker/scripts/proactive-loop.sh <repo> [model] [effort] >/dev/null 2>&1 &
