@@ -87,10 +87,19 @@ review_stage() {
       log "review $key verify rc=$?"
     fi
     if [ "$SECURITY" = 1 ]; then
+      # /security-review diffs against origin/HEAD; local-only repos have none -> point it at main
+      git -C "$REPO" rev-parse -q --verify origin/HEAD >/dev/null 2>&1 \
+        || git -C "$REPO" update-ref refs/remotes/origin/HEAD refs/heads/main
       (cd "$wt" && "$CLAUDE_BIN" -p "/security-review" \
         --allowedTools "Read,Glob,Grep,Bash(git diff:*),Bash(git log:*),Bash(git status:*),Bash(git show:*),Bash(git merge-base:*)" \
         < /dev/null > "$REV/$safe.security.md" 2> "$REV/$safe.security.log")
-      log "review $key security rc=$?"
+      rc=$?
+      if grep -q "Shell command failed" "$REV/$safe.security.md" 2>/dev/null; then
+        log "review $key security FAILED to run (see $safe.security.md); will retry next cycle"
+        [ "$tmp" = 1 ] && git -C "$REPO" worktree remove --force "$wt" >/dev/null 2>&1
+        continue
+      fi
+      log "review $key security rc=$rc"
     fi
     [ "$tmp" = 1 ] && git -C "$REPO" worktree remove --force "$wt" >/dev/null 2>&1
     echo "$key" >> "$REV/done.txt"
