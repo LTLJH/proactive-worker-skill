@@ -1,0 +1,31 @@
+# proactive-worker
+
+A Claude Code skill that switches a coding-agent worker (OpenAI Codex CLI) into **proactive mode**: it never idles. Each run is one improvement cycle — research (web search, code audit) → rank a backlog → build test-first on an `auto/*` branch in a git worktree → verify → record as merge-ready. A supervisor loop starts the next cycle. `main` is never touched; a human merges.
+
+Claude Code 스킬: Codex 워커를 **능동 모드**로 바꿉니다. 지시가 없어도 개선점을 찾고(웹 검색·리서치·코드 감사) → `auto/*` 브랜치 워크트리에서 TDD로 구현 → 검증 → 머지 가능한 상태로 기록하는 사이클을 계속 반복합니다. main은 건드리지 않습니다.
+
+## Install / 설치
+```bash
+git clone https://github.com/LTLJH/proactive-worker-skill
+cp -R proactive-worker-skill/proactive-worker ~/.claude/skills/
+```
+Then tell Claude Code: "switch the Codex worker in this repo to proactive mode" / "이 저장소 Codex를 능동 모드로 바꿔".
+
+## Permission tiers / 권한 등급
+| `PERMISSION` | Codex flags | Trade-off |
+|---|---|---|
+| `sandbox` (default) | `-s workspace-write` | Safest. Approval requests are rejected; on macOS `.git` writes and real browsers may fail. |
+| `auto` | `--approve-for-me` | Approval requests go to Codex's automatic reviewer. Commits and browser tests usually work. Unattended auto-approval. |
+
+## Run directly / 직접 실행
+```bash
+PERMISSION=sandbox nohup caffeinate -i ~/.claude/skills/proactive-worker/scripts/proactive-loop.sh <repo> [model] [effort] >/dev/null 2>&1 &
+touch <repo>/.codex-run/STOP   # stop
+tail -f <repo>/.codex-run/loop.log
+```
+Env: `WAIT_PID`, `PAUSE`, `MIN_OK_SECONDS`, `BACKOFF_START`, `BACKOFF_MAX`, `PROMPT_FILE`, `EXTRA_ARGS`, `CODEX_BIN` (use `echo` for a dry run).
+
+## Notes
+- Endless cycles consume model quota. Failed/short runs back off 5 min → 1 h.
+- The worker never pushes, merges, deploys or changes remote data.
+- Defaults assume a model that supports `model_reasoning_effort=persistent`; pass another model/effort if yours does not.
