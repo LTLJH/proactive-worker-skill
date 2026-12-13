@@ -17,6 +17,7 @@ Goal: the worker never idles. Each run is one improvement cycle; a supervisor sc
      - `auto`: `--approve-for-me`. Approval requests go to Codex's automatic reviewer, so commits, browsers etc. usually work. Choose only if the user accepts unattended automatic approvals.
 2. **Prepare the repo** (one commit on main, done by you):
    - Append `templates/proactive-rules.md` to the repo's `AGENTS.md` (replace the section if it exists). Keep project-specific hard limits from the existing AGENTS.md.
+   - Ask whether there are existing/legacy repos whose features should be mergeable later. If yes, also append `templates/reference-repo-rules.md` with `{{REFERENCE_REPOS}}` replaced by a bullet list of their absolute paths (read-only, no real data copied, merge seams prepared, merging needs human approval).
    - Add `.worktrees/` and `.codex-run/` to `.gitignore`. Create `BACKLOG.md` if missing. Make sure REPORT.md has "Merge-ready branches" and "Decisions for humans" sections.
 3. **Check for a running worker** (`pgrep -fl "codex exec"`). Do not kill it; pass its pid as `WAIT_PID` so the loop starts after it ends.
 4. **Dry run**: `CODEX_BIN=echo PAUSE=1 MIN_OK_SECONDS=0 scripts/proactive-loop.sh <repo>` in a scratch copy, then `touch .codex-run/STOP` — it must stop and release the lock.

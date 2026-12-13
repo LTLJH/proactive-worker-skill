@@ -22,6 +22,11 @@ Every new `auto/*` branch tip is reviewed by two **separate** sessions after eac
 
 새 `auto/*` 브랜치 커밋마다 **별도 세션** 두 개가 검증합니다: 새 Codex 검증 세션과 새 Claude Code `/security-review` 세션. 둘 다 통과해야 머지 대기로 올립니다.
 
+## Reference repos / 기존 저장소 병합 준비
+Optionally name existing repos whose features should be mergeable later. The skill appends `templates/reference-repo-rules.md` to AGENTS.md: read-only access, never copy real data, keep `docs/<repo>-integration.md` current, build merge seams (interfaces, adapters, feature flags) test-first, human approves actual merging.
+
+기존 저장소를 지정하면 읽기 전용으로 기능만 파악하고(실데이터 복사 금지), 병합 문서와 병합 지점을 미리 만들어 둡니다. 실제 병합은 사람이 승인합니다.
+
 ## Run directly / 직접 실행
 ```bash
 PERMISSION=sandbox nohup caffeinate -i ~/.claude/skills/proactive-worker/scripts/proactive-loop.sh <repo> [model] [effort] >/dev/null 2>&1 &
