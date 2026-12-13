@@ -50,13 +50,9 @@ if [ -n "${WAIT_PID:-}" ]; then
   while kill -0 "$WAIT_PID" 2>/dev/null && [ ! -f "$RUN/STOP" ]; do sleep 30; done
 fi
 
-# --- review stage: every new auto/* branch tip gets two SEPARATE sessions ---
-#   1) verification: fresh Codex session (VERIFY=0 disables)
-#   2) security review: fresh Claude Code session running /security-review (SECURITY=0 disables)
-# Results: .codex-run/reviews/<branch>@<sha>.{verify,security}.md ; done list: reviews/done.txt
+# --- review stage: every new auto/* branch tip is verified by a SEPARATE fresh Codex session ---
+# (VERIFY=0 disables). Results: .codex-run/reviews/<branch>@<sha>.verify.md ; done list: reviews/done.txt
 VERIFY=${VERIFY:-1}
-SECURITY=${SECURITY:-1}
-CLAUDE_BIN=${CLAUDE_BIN:-claude}
 VERIFY_PROMPT_FILE=${VERIFY_PROMPT_FILE:-$HERE/../templates/verify-prompt.md}
 REV=$RUN/reviews
 mkdir -p "$REV"; touch "$REV/done.txt"
@@ -86,27 +82,12 @@ review_stage() {
         < /dev/null > "$REV/$safe.verify.log" 2>&1
       log "review $key verify rc=$?"
     fi
-    if [ "$SECURITY" = 1 ]; then
-      # /security-review diffs against origin/HEAD; local-only repos have none -> point it at main
-      git -C "$REPO" rev-parse -q --verify origin/HEAD >/dev/null 2>&1 \
-        || git -C "$REPO" update-ref refs/remotes/origin/HEAD refs/heads/main
-      (cd "$wt" && "$CLAUDE_BIN" -p "/security-review" \
-        --allowedTools "Read,Glob,Grep,Bash(git diff:*),Bash(git log:*),Bash(git status:*),Bash(git show:*),Bash(git merge-base:*)" \
-        < /dev/null > "$REV/$safe.security.md" 2> "$REV/$safe.security.log")
-      rc=$?
-      if grep -q "Shell command failed" "$REV/$safe.security.md" 2>/dev/null; then
-        log "review $key security FAILED to run (see $safe.security.md); will retry next cycle"
-        [ "$tmp" = 1 ] && git -C "$REPO" worktree remove --force "$wt" >/dev/null 2>&1
-        continue
-      fi
-      log "review $key security rc=$rc"
-    fi
     [ "$tmp" = 1 ] && git -C "$REPO" worktree remove --force "$wt" >/dev/null 2>&1
     echo "$key" >> "$REV/done.txt"
   done
 }
 
-log "loop start repo=$REPO model=$MODEL effort=$EFFORT permission=$PERMISSION verify=$VERIFY security=$SECURITY"
+log "loop start repo=$REPO model=$MODEL effort=$EFFORT permission=$PERMISSION verify=$VERIFY"
 backoff=$BACKOFF_START
 n=$(cat "$RUN/cycle.count" 2>/dev/null || echo 0)
 

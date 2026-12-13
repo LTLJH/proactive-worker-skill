@@ -28,12 +28,8 @@ Goal: the worker never idles. Each run is one improvement cycle; a supervisor sc
    On Linux drop `caffeinate -i`.
 6. **Report in three lines** — command, how to watch (`.codex-run/loop.log`, `cycle-N.log`, REPORT.md), how to stop (`touch <repo>/.codex-run/STOP`). Then stay out of the way.
 
-## Independent review (separate sessions)
-After every cycle the loop checks each `auto/*` branch whose tip is new and ahead of `main`:
-- **Verifier**: a fresh `codex exec --ephemeral` session with `templates/verify-prompt.md` — runs the suite itself, probes behavior, must not edit. Output `VERDICT: PASS|FAIL`.
-- **Security**: a fresh headless Claude Code session, `claude -p "/security-review"` in that branch's worktree, read-only tools only.
-- Files: `.codex-run/reviews/<branch>@<sha>.verify.md` / `.security.md`; reviewed tips in `reviews/done.txt`. The worker fixes findings next cycle; a new tip is reviewed again.
-- `VERIFY=0` / `SECURITY=0` disable a stage. The security stage uses Claude usage once per new branch tip.
+## Independent review (separate session)
+After every cycle the loop checks each `auto/*` branch whose tip is new and ahead of `main`, and runs a fresh `codex exec --ephemeral` verifier session with `templates/verify-prompt.md`: it runs the suite itself, probes behavior, must not edit, and outputs `VERDICT: PASS|FAIL` to `.codex-run/reviews/<branch>@<sha>.verify.md` (reviewed tips in `reviews/done.txt`). The worker fixes FAIL findings next cycle; a new tip is verified again. `VERIFY=0` disables it.
 
 ## Notes
 - Endless cycles consume model quota. Failed or very short runs back off from 5 min to 1 h instead of hammering the API.

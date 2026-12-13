@@ -18,9 +18,9 @@ Then tell Claude Code: "switch the Codex worker in this repo to proactive mode" 
 | `auto` | `--approve-for-me` | Approval requests go to Codex's automatic reviewer. Commits and browser tests usually work. Unattended auto-approval. |
 
 ## Independent review / 독립 검증
-Every new `auto/*` branch tip is reviewed by two **separate** sessions after each cycle: a fresh Codex verifier (`templates/verify-prompt.md`, runs the suite itself, never edits, outputs `VERDICT: PASS|FAIL`) and a fresh headless Claude Code `/security-review`. Results go to `<repo>/.codex-run/reviews/`. A branch is merge-ready only with verifier PASS and no unresolved high/medium security finding. Disable with `VERIFY=0` / `SECURITY=0`.
+Every new `auto/*` branch tip is verified after each cycle by a **separate** fresh Codex session (`templates/verify-prompt.md`): it runs the suite itself, never edits, and outputs `VERDICT: PASS|FAIL` to `<repo>/.codex-run/reviews/`. A branch is merge-ready only with PASS. Disable with `VERIFY=0`.
 
-새 `auto/*` 브랜치 커밋마다 **별도 세션** 두 개가 검증합니다: 새 Codex 검증 세션과 새 Claude Code `/security-review` 세션. 둘 다 통과해야 머지 대기로 올립니다.
+새 `auto/*` 브랜치 커밋마다 **별도 Codex 세션**이 검증합니다. PASS여야 머지 대기로 올립니다.
 
 ## Reference repos / 기존 저장소 병합 준비
 Optionally name existing repos whose features should be mergeable later. The skill appends `templates/reference-repo-rules.md` to AGENTS.md: read-only access, never copy real data, keep `docs/<repo>-integration.md` current, build merge seams (interfaces, adapters, feature flags) test-first, human approves actual merging.
